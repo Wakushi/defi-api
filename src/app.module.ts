@@ -3,10 +3,14 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { GainsController } from './controllers/gains.controller';
 import { DuelsController } from './controllers/duels.controller';
+import { PerpPositionsController } from './controllers/perp-positions.controller';
 import { GnsPriceFeedListenerService } from './services/GnsPriceFeedListenerService';
 import { GnsPositionService } from './services/GnsPositionService';
 import { GnsTradingVariablesService } from './services/GnsTradingVariablesService';
 import { MobulaService } from './services/MobulaService';
+import { MobulaPerpPositionsWsService } from './services/MobulaPerpPositionsWsService';
+import { PerpPositionsRestService } from './services/PerpPositionsRestService';
+import { PerpPositionService } from './services/PerpPositionService';
 import { DatabaseService } from './services/DatabaseService';
 import { GnsWsListenerService } from './services/GnsWsListenerService';
 import { PositionsGateway } from './gateways/positions.gateway';
@@ -14,13 +18,21 @@ import { ConfigModule } from '@nestjs/config';
 
 @Module({
   imports: [ConfigModule.forRoot()],
-  controllers: [AppController, GainsController, DuelsController],
+  controllers: [
+    AppController,
+    GainsController,
+    DuelsController,
+    PerpPositionsController,
+  ],
   providers: [
     AppService,
     GnsPriceFeedListenerService,
     GnsPositionService,
     GnsTradingVariablesService,
     MobulaService,
+    MobulaPerpPositionsWsService,
+    PerpPositionsRestService,
+    PerpPositionService,
     DatabaseService,
     GnsWsListenerService,
     PositionsGateway,

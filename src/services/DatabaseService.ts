@@ -1,18 +1,18 @@
-import { Injectable, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Kysely, PostgresDialect } from 'kysely';
 import pg from 'pg';
 import type { Database } from '../models/database.js';
-import { GnsPositionService } from './GnsPositionService.js';
-import { Chains } from '../models/chains.js';
+import { PerpPositionService } from './PerpPositionService.js';
 
 @Injectable()
 export class DatabaseService implements OnModuleDestroy {
+  private readonly logger = new Logger(DatabaseService.name);
   readonly db: Kysely<Database>;
 
   constructor(
     private readonly config: ConfigService,
-    private readonly positionService: GnsPositionService,
+    private readonly perpPositionService: PerpPositionService,
   ) {
     this.db = new Kysely<Database>({
       dialect: new PostgresDialect({
@@ -61,8 +61,16 @@ export class DatabaseService implements OnModuleDestroy {
   }
 
   async buildDuelPayload(duelId: string, remainingSeconds: number) {
+    const t0 = Date.now();
+
     const duel = await this.getDuelById(duelId);
-    if (!duel) return null;
+    const tDuel = Date.now();
+    if (!duel) {
+      this.logger.log(
+        `buildDuelPayload duel=${duelId} not found (getDuelById=${tDuel - t0}ms)`,
+      );
+      return null;
+    }
 
     const [creator, opponent] = await Promise.all([
       this.getUserById(duel.creator_id),
@@ -70,19 +78,29 @@ export class DatabaseService implements OnModuleDestroy {
         ? this.getUserById(duel.opponent_id)
         : Promise.resolve(null),
     ]);
+    const tUsers = Date.now();
 
-    const users = [
-      { user: creator, chain: duel.creator_chain as Chains },
-      { user: opponent, chain: duel.opponent_chain as Chains },
-    ]
-      .filter((entry) => entry.user?.wallet_address && entry.chain)
-      .map((entry) => ({
-        wallet: entry.user!.wallet_address,
-        positions: this.positionService.getPositions({
-          chain: entry.chain,
-          user: entry.user!.wallet_address!,
-        }),
-      }));
+    const entries = [creator, opponent].filter(
+      (u): u is NonNullable<typeof u> => !!u?.wallet_address,
+    );
+
+    const users = await Promise.all(
+      entries.map(async (user) => {
+        const tUserStart = Date.now();
+        const positions = await this.perpPositionService.getOpenPositions({
+          user: user.wallet_address!,
+        });
+        this.logger.log(
+          `buildDuelPayload duel=${duelId} wallet=${user.wallet_address} getOpenPositions=${Date.now() - tUserStart}ms positions=${positions.length}`,
+        );
+        return { wallet: user.wallet_address!, positions };
+      }),
+    );
+    const tPositions = Date.now();
+
+    this.logger.log(
+      `buildDuelPayload duel=${duelId} total=${tPositions - t0}ms (getDuelById=${tDuel - t0}ms, getUsers=${tUsers - tDuel}ms, positions=${tPositions - tUsers}ms, users=${users.length})`,
+    );
 
     return { duelId: duel.id, remainingSeconds, users };
   }
